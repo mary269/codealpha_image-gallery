@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Responsive Image Gallery – Lightbox + Filters</title>
+  <style>
+    :root {
+      --bg: #0f172a;           /* slate-900 */
+      --panel: #111827;        /* gray-900 */
+      --muted: #94a3b8;        /* slate-400 */
+      --text: #e5e7eb;         /* gray-200 */
+      --accent: #22d3ee;       /* cyan-400 */
+      --accent-2: #a78bfa;     /* violet-400 */
+      --ring: rgba(34, 211, 238, .45);
+      --radius: 16px;
+      --shadow: 0 10px 30px rgba(0,0,0,.35);
+      --speed: 220ms;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, "Helvetica Neue", Arial, "Apple Color Emoji", "Segoe UI Emoji";
+      background: radial-gradient(1200px 800px at 10% -10%, #111827 0%, var(--bg) 45%) fixed;
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      backdrop-filter: blur(10px);
+      background: linear-gradient(180deg, rgba(17,24,39,.9), rgba(17,24,39,.55) 80%, transparent);
+      box-shadow: 0 1px 0 rgba(255,255,255,.06);
+    }
+
+    .wrap { max-width: 1200px; margin: 0 auto; padding: 20px; }
+
+    h1 {
+      font-size: clamp(1.4rem, 2.4vw, 2.1rem);
+      font-weight: 800;
+      letter-spacing: .3px;
+      margin: 8px 0 14px;
+      display: flex; align-items: center; gap: 10px;
+    }
+    h1 .dot { width: 10px; height: 10px; border-radius: 999px; background: linear-gradient(45deg, var(--accent), var(--accent-2)); box-shadow: 0 0 24px var(--accent); }
+
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+
+    .filters, .tools { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    button, select {
+      appearance: none;
+      border: 1px solid rgba(148, 163, 184, .25);
+      color: var(--text);
+      background: linear-gradient(180deg, #0b1220, #0f172a);
+      border-radius: 999px;
+      padding: 8px 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform var(--speed) ease, box-shadow var(--speed) ease, border-color var(--speed) ease;
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,.04), 0 8px 20px rgba(2,6,23,.35);
+    }
+    button:hover, select:hover { transform: translateY(-1px); }
+    button:focus-visible, select:focus-visible {
+      outline: none; box-shadow: 0 0 0 4px var(--ring);
+    }
+    .filters button.active {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(34, 211, 238, .25), 0 8px 24px rgba(34, 211, 238, .18);
+    }
+
+    .gallery {
+      --min: 220px;
+      margin-top: 18px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(var(--min), 1fr));
+      gap: 14px;
+    }
+
+    figure {
+      position: relative;
+      margin: 0;
+      overflow: hidden;
+      border-radius: var(--radius);
+      background: #0b1220;
+      border: 1px solid rgba(148, 163, 184, .18);
+      box-shadow: var(--shadow);
+      transform: translateZ(0);
+      transition: transform var(--speed) ease, box-shadow var(--speed) ease, border-color var(--speed) ease;
+    }
+    figure:hover { transform: translateY(-2px); border-color: rgba(167,139,250,.55); box-shadow: 0 12px 28px rgba(0,0,0,.4); }
+
+    figure img { width: 100%; height: 100%; display: block; object-fit: cover; aspect-ratio: 4/3; transition: transform var(--speed) ease, filter var(--speed) ease; }
+
+    figure .overlay {
+      position: absolute; inset: 0; display: grid; place-items: end;
+      background: linear-gradient(180deg, rgba(2,6,23,0) 40%, rgba(2,6,23,.8));
+      opacity: 0; transition: opacity var(--speed) ease;
+      padding: 12px;
+    }
+    figure:hover img { transform: scale(1.04); }
+    figure:hover .overlay { opacity: 1; }
+    figcaption { font-size: .95rem; color: #f8fafc; text-shadow: 0 2px 8px rgba(0,0,0,.8); }
+
+    /* Hidden state for filters */
+    .is-hidden { display: none !important; }
+
+    /* Lightbox */
+    .lightbox {
+      position: fixed; inset: 0; display: none; place-items: center; z-index: 50;
+      background: rgba(2,6,23,.8);
+    }
+    .lightbox.open { display: grid; animation: fadeIn var(--speed) ease; }
+    @keyframes fadeIn { from { opacity: 0 } to { opacity: 1 } }
+
+    .viewer {
+      position: relative; width: min(92vw, 1100px); max-height: 86vh;
+      background: #020617; border: 1px solid rgba(148,163,184,.18);
+      border-radius: calc(var(--radius) + 4px);
+      box-shadow: 0 30px 80px rgba(0,0,0,.6);
+      overflow: hidden;
+    }
+
+    .viewer img { width: 100%; height: auto; display: block; max-height: 86vh; object-fit: contain; background: #0b1220; }
+
+    .viewer header {
+      position: absolute; top: 0; left: 0; right: 0; background: linear-gradient(180deg, rgba(2,6,23,.8), transparent);
+      box-shadow: none; backdrop-filter: none; padding: 10px 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .title { font-weight: 700; letter-spacing: .2px; }
+    .counter { color: var(--muted); font-size: .9rem; }
+
+    .viewer .nav {
+      position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-between; pointer-events: none;
+    }
+    .viewer .nav button { pointer-events: all; border-radius: 12px; padding: 10px 14px; backdrop-filter: blur(6px); background: rgba(15,23,42,.5); border-color: rgba(148, 163, 184, .35); }
+
+    .close-btn { position: absolute; right: 10px; top: 10px; border-radius: 12px; padding: 8px 10px; background: rgba(15,23,42,.55); border-color: rgba(148,163,184,.35); }
+
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+    /* Responsive tweaks */
+    @media (max-width: 520px) {
+      .controls { gap: 8px; }
+      .filters button, .tools select { padding: 8px 12px; }
+      .viewer { width: 94vw; }
+    }
+
+    /* Respect reduced motion */
+    @media (prefers-reduced-motion: reduce) {
+      * { transition: none !important; animation: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1><span class="dot" aria-hidden="true"></span> Image Gallery <span style="font-weight:500;color:var(--muted)">— Lightbox · Filters · Responsive</span></h1>
+      <div class="controls" role="toolbar" aria-label="Gallery controls">
+        <div class="filters" role="group" aria-label="Category filters">
+          <button class="filter-btn active" data-filter="all" aria-pressed="true">All</button>
+          <button class="filter-btn" data-filter="nature">Nature</button>
+          <button class="filter-btn" data-filter="city">City</button>
+          <button class="filter-btn" data-filter="people">People</button>
+          <button class="filter-btn" data-filter="animals">Animals</button>
+        </div>
+        <div class="tools" role="group" aria-label="Visual tools" style="margin-left:auto">
+          <label for="fx" class="sr-only">Image filter</label>
+          <select id="fx" title="Apply a visual effect to thumbnails (bonus)">
+            <option value="none">No Effect</option>
+            <option value="grayscale(100%)">Grayscale</option>
+            <option value="sepia(100%)">Sepia</option>
+            <option value="contrast(120%) saturate(120%)">Vivid</option>
+            <option value="blur(1px)">Soft Blur</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="gallery" id="gallery" aria-live="polite">
+      <!-- NATURE -->
+      <figure class="card" data-category="nature">
+        <img src="https://images.unsplash.com/photo-1501785888041-af3ef285b470?w=1200&auto=format&fit=crop&q=60" alt="Mountain lake at sunrise" loading="lazy" />
+        <figcaption class="overlay"><figcaption>Mountain Lake</figcaption></figcaption>
+      </figure>
+      <figure class="card" data-category="nature">
+        <img src="https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?w=1200&auto=format&fit=crop&q=60" alt="Forest with sun rays" loading="lazy" />
+        <div class="overlay"><figcaption>Forest Light</figcaption></div>
+      </figure>
+      <figure class="card" data-category="nature">
+        <img src="https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=1200&auto=format&fit=crop&q=60" alt="Ocean waves" loading="lazy" />
+        <div class="overlay"><figcaption>Ocean Waves</figcaption></div>
+      </figure>
+
+      <!-- CITY -->
+      <figure class="card" data-category="city">
+        <img src="https://images.unsplash.com/photo-1499914485622-a88fac536970?w=1200&auto=format&fit=crop&q=60" alt="City skyline at night" loading="lazy" />
+        <div class="overlay"><figcaption>Neon City</figcaption></div>
+      </figure>
+      <figure class="card" data-category="city">
+        <img src="https://images.unsplash.com/photo-1470124182917-cc6e71b22ecc?w=1200&auto=format&fit=crop&q=60" alt="Street with cars and buildings" loading="lazy" />
+        <div class="overlay"><figcaption>Morning Commute</figcaption></div>
+      </figure>
+
+      <!-- PEOPLE -->
+      <figure class="card" data-category="people">
+        <img src="https://images.unsplash.com/photo-1529626455594-4ff0802cfb7e?w=1200&auto=format&fit=crop&q=60" alt="Smiling person in sunlight" loading="lazy" />
+        <div class="overlay"><figcaption>Golden Hour</figcaption></div>
+      </figure>
+      <figure class="card" data-category="people">
+        <img src="https://images.unsplash.com/photo-1517841905240-472988babdf9?w=1200&auto=format&fit=crop&q=60" alt="Person with camera" loading="lazy" />
+        <div class="overlay"><figcaption>Street Photographer</figcaption></div>
+      </figure>
+
+      <!-- ANIMALS -->
+      <figure class="card" data-category="animals">
+        <img src="https://images.unsplash.com/photo-1518791841217-8f162f1e1131?w=1200&auto=format&fit=crop&q=60" alt="Cute puppy" loading="lazy" />
+        <div class="overlay"><figcaption>Puppy Eyes</figcaption></div>
+      </figure>
+      <figure class="card" data-category="animals">
+        <img src="https://images.unsplash.com/photo-1456926631375-92c8ce872def?w=1200&auto=format&fit=crop&q=60" alt="Majestic tiger" loading="lazy" />
+        <div class="overlay"><figcaption>Tiger Gaze</figcaption></div>
+      </figure>
+
+      <!-- EXTRA -->
+      <figure class="card" data-category="nature">
+        <img src="https://images.unsplash.com/photo-1469474968028-56623f02e42e?w=1200&auto=format&fit=crop&q=60" alt="Desert dunes" loading="lazy" />
+        <div class="overlay"><figcaption>Desert Dunes</figcaption></div>
+      </figure>
+      <figure class="card" data-category="city">
+        <img src="https://images.unsplash.com/photo-1482192596544-9eb780fc7f66?w=1200&auto=format&fit=crop&q=60" alt="Subway tunnel" loading="lazy" />
+        <div class="overlay"><figcaption>Subway Lines</figcaption></div>
+      </figure>
+    </section>
+  </main>
+
+  <!-- LIGHTBOX -->
+  <div class="lightbox" id="lightbox" aria-modal="true" role="dialog" aria-label="Image viewer" hidden>
+    <div class="viewer">
+      <header>
+        <div class="title" id="lb-title">&nbsp;</div>
+        <div class="counter" id="lb-count">&nbsp;</div>
+      </header>
+      <button class="close-btn" id="btn-close" aria-label="Close (Esc)">✕</button>
+      <img id="lb-image" alt="Expanded view" />
+      <div class="nav">
+        <button id="btn-prev" aria-label="Previous image">⟨ Prev</button>
+        <button id="btn-next" aria-label="Next image">Next ⟩</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const $ = (sel, ctx=document) => ctx.querySelector(sel);
+    const $$ = (sel, ctx=document) => Array.from(ctx.querySelectorAll(sel));
+
+    const gallery = $('#gallery');
+    const cards = $$('.card', gallery);
+
+    const filterButtons = $$('.filter-btn');
+    let activeFilter = 'all';
+
+    function applyFilter(filter) {
+      activeFilter = filter;
+      filterButtons.forEach(b => {
+        const on = b.dataset.filter === filter;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-pressed', on);
+      });
+      cards.forEach(card => {
+        const shouldShow = filter === 'all' || card.dataset.category === filter;
+        card.classList.toggle('is-hidden', !shouldShow);
+      });
+      // update order list used by lightbox navigation
+      visibleCards = cards.filter(c => !c.classList.contains('is-hidden'));
+    }
+
+    filterButtons.forEach(btn => btn.addEventListener('click', () => applyFilter(btn.dataset.filter)));
+
+    // Bonus: thumbnail visual effects via CSS filters
+    const fxSelect = $('#fx');
+    fxSelect.addEventListener('change', () => {
+      const val = fxSelect.value;
+      cards.forEach(c => c.querySelector('img').style.filter = (val === 'none') ? '' : val);
+    });
+
+    // Lightbox state
+    const lightbox = $('#lightbox');
+    const lbImg = $('#lb-image');
+    const lbTitle = $('#lb-title');
+    const lbCount = $('#lb-count');
+    const btnPrev = $('#btn-prev');
+    const btnNext = $('#btn-next');
+    const btnClose = $('#btn-close');
+
+    let visibleCards = cards.slice();
+    let currentIndex = 0;
+
+    function openLightbox(index) {
+      currentIndex = index;
+      const card = visibleCards[currentIndex];
+      const img = card.querySelector('img');
+      lbImg.src = img.src.replace(/w=\d+/, 'w=1600'); // load larger
+      lbImg.alt = img.alt || '';
+      lbTitle.textContent = card.querySelector('figcaption')?.textContent || img.alt || '';
+      lbCount.textContent = `${currentIndex + 1} / ${visibleCards.length}`;
+
+      lightbox.classList.add('open');
+      lightbox.removeAttribute('hidden');
+      document.documentElement.style.overflow = 'hidden';
+    }
+
+    function closeLightbox() {
+      lightbox.classList.remove('open');
+      lightbox.setAttribute('hidden', '');
+      document.documentElement.style.overflow = '';
+    }
+
+    function next() { if (!visibleCards.length) return; currentIndex = (currentIndex + 1) % visibleCards.length; openLightbox(currentIndex); }
+    function prev() { if (!visibleCards.length) return; currentIndex = (currentIndex - 1 + visibleCards.length) % visibleCards.length; openLightbox(currentIndex); }
+
+    // Thumbnail click -> open lightbox
+    visibleCards.forEach((card, idx) => {
+      card.addEventListener('click', () => openLightbox(idx));
+      card.style.cursor = 'zoom-in';
+      card.setAttribute('tabindex', '0');
+      card.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openLightbox(idx); }});
+    });
+
+    // Lightbox controls
+    btnNext.addEventListener('click', next);
+    btnPrev.addEventListener('click', prev);
+    btnClose.addEventListener('click', closeLightbox);
+
+    // Close when clicking backdrop outside viewer
+    lightbox.addEventListener('click', (e) => { if (e.target === lightbox) closeLightbox(); });
+
+    // Keyboard navigation
+    window.addEventListener('keydown', (e) => {
+      if (lightbox.classList.contains('open')) {
+        if (e.key === 'Escape') closeLightbox();
+        if (e.key === 'ArrowRight') next();
+        if (e.key === 'ArrowLeft') prev();
+      }
+    });
+
+    // Ensure counts stay correct after filter changes
+    const observer = new MutationObserver(() => { lbCount.textContent = `${currentIndex + 1} / ${visibleCards.length}`; });
+    observer.observe(gallery, { attributes: true, subtree: true, attributeFilter: ['class'] });
+
+    // Initial state
+    applyFilter('all');
+  </script>
+</body>
+</html>
